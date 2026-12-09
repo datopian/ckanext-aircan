@@ -9,7 +9,9 @@ def aircan_status(resource_id):
     try:
         return toolkit.get_action('aircan_status')(
             {}, {'resource_id': resource_id})
-    except toolkit.ObjectNotFound:
+    except (toolkit.ObjectNotFound, toolkit.NotAuthorized):
+        # Templates call this for every visitor; only resource editors may
+        # see the AirCan status.
         return {
             'status': 'unknown'
         }

@@ -626,6 +626,13 @@ def aircan_dag_status(dag_name, dag_run_id):
     return client.get_aircan_report(dag_run_id)
 
 
+# Fields of an Airflow DAG run that aircan_status may return to its caller.
+AIRFLOW_DAG_RUN_PUBLIC_FIELDS = (
+    "state", "start_date", "end_date", "logical_date", "execution_date",
+    "queued_at",
+)
+
+
 def aircan_status(context, data_dict):
     """Get the status of a aircan job for a certain resource.
     :param resource_id: The resource id of the resource that you want the
@@ -635,6 +642,7 @@ def aircan_status(context, data_dict):
     if "id" in data_dict:
         data_dict["resource_id"] = data_dict["id"]
     res_id = _get_or_bust(data_dict, "resource_id")
+    check_access("aircan_status", context, data_dict)
 
     task = p.toolkit.get_action("task_status_show")(
         context, {"entity_id": res_id, "task_type": "aircan", "key": "aircan"}
@@ -668,7 +676,14 @@ def aircan_status(context, data_dict):
             return_dict["status"] = airflow_to_ckan_state.get(
                 dag_status["state"], return_dict["status"]
             )
-            return_dict.update(dag_status)
+            # Only copy the run's timing fields. The full DAG run also holds
+            # its ``conf``, which carries the CKAN API token and storage
+            # credentials sent to Airflow, so it must never reach the caller.
+            return_dict.update({
+                key: dag_status.get(key)
+                for key in AIRFLOW_DAG_RUN_PUBLIC_FIELDS
+                if key in dag_status
+            })
         except Exception as e:
             log.error(e)
     return return_dict
@@ -702,7 +717,7 @@ def aircan_status_update(context, data_dict):
     log_item = {"datetime": now_date, "message": data_dict.get("message", "")}
     try:
         old_task_status = p.toolkit.get_action("aircan_status")(
-            {}, {"resource_id": data_dict.get("resource_id", "")}
+            {"ignore_auth": True}, {"resource_id": data_dict.get("resource_id", "")}
         )
 
         # Preserve old dag run id if new is not provided
