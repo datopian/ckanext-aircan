@@ -9,6 +9,7 @@ from ckanext.aircan_connector.logic import action  # noqa: E402
 from ckanext.aircan_connector.logic.action import (  # noqa: E402
     _as_list,
     _error_message,
+    _failure_log_message,
     _last_log_message,
     _load_json,
     _parse_limit,
@@ -75,3 +76,18 @@ def test_error_and_log_messages():
     assert _last_log_message({'logs': [{'message': 'a'}, {'message': 'b'}]}) == 'b'
     assert _last_log_message({'logs': []}) is None
     assert _last_log_message('not a dict') is None
+
+
+def test_failure_log_message_skips_generic_failure():
+    value = {'logs': [
+        {'message': 'Added to the queue'},
+        {'message': 'BigQuery Load Job Failed with a BadRequest.'},
+        {'message': 'Data ingestion has failed.'},
+    ]}
+    assert _failure_log_message(value) == 'BigQuery Load Job Failed with a BadRequest.'
+    assert _failure_log_message({'logs': [{'message': 'Data ingestion has failed.'}]}) is None
+    assert _failure_log_message({}) is None
+
+
+def test_error_states_include_bigquery_failed():
+    assert set(action.AIRCAN_ERROR_STATES) == {'error', 'failed'}

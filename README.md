@@ -123,6 +123,8 @@ CKAN__AIRFLOW__CLOUD__DAG_NAME=DAG_YOU_WANT_TO_TRIGGER
  Use `aircan_error_list` to list every resource whose latest aircan run ended in an error, newest first.
  It reads the state CKAN stores from the Airflow callbacks, so one call covers the whole portal without
  querying Airflow; use `aircan_status` on a resource for its live Airflow state and full logs.
+A run counts as an error when its stored state is `error` or `failed` (the BigQuery load records
+`failed`). If the run stored no error message, `error_message` is the latest log line that explains it.
 
  Requires an API token. Sysadmins see all resources; other users only see resources in organizations
  where they can edit datasets.

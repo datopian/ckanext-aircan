@@ -894,6 +894,11 @@ def aircan_clear_stale_precision_warnings(context, data_dict):
 
 AIRCAN_ERROR_LIST_DEFAULT_LIMIT = 100
 AIRCAN_ERROR_LIST_MAX_LIMIT = 1000
+# Stored AirCan states that mean the run failed. The BigQuery load records
+# "failed"; the datastore loader's failure callback records "error".
+AIRCAN_ERROR_STATES = ('error', 'failed')
+# Log messages that only say the run failed; the detail is in an earlier log.
+GENERIC_FAILURE_MESSAGES = ('Data ingestion has failed.',)
 
 
 def _as_list(value):
@@ -969,6 +974,18 @@ def _last_log_message(value):
     return None
 
 
+def _failure_log_message(value):
+    '''The most recent log message that says why the run failed.'''
+    logs = value.get('logs') if isinstance(value, dict) else None
+    if not isinstance(logs, list):
+        return None
+    for item in reversed(logs):
+        message = item.get('message') if isinstance(item, dict) else None
+        if message and message.strip() not in GENERIC_FAILURE_MESSAGES:
+            return message
+    return None
+
+
 def _resolve_organization_ids(model, names_or_ids, field):
     ids = []
     for name_or_id in names_or_ids:
@@ -982,6 +999,10 @@ def _resolve_organization_ids(model, names_or_ids, field):
 @p.toolkit.side_effect_free
 def aircan_error_list(context, data_dict):
     '''List resources whose latest AirCan run ended in an error.
+
+    A run counts as an error when its stored state is ``error`` or ``failed``
+    (the BigQuery load records ``failed``). When the run stored no error
+    message, ``error_message`` is the latest log message that explains it.
 
     Reads the AirCan state CKAN stores for every resource (the ``task_status``
     rows written by ``aircan_status_update`` from the Airflow callbacks), so a
@@ -1030,7 +1051,7 @@ def aircan_error_list(context, data_dict):
         .outerjoin(model.Group, model.Group.id == model.Package.owner_org)
         .filter(model.TaskStatus.task_type == 'aircan')
         .filter(model.TaskStatus.key == 'aircan')
-        .filter(model.TaskStatus.state == 'error')
+        .filter(model.TaskStatus.state.in_(AIRCAN_ERROR_STATES))
         .filter(model.Resource.state == 'active')
         .filter(model.Package.state == 'active')
     )
@@ -1085,7 +1106,7 @@ def aircan_error_list(context, data_dict):
             'organization_title': org.title if org else None,
             'status': task.state,
             'last_updated': task.last_updated.isoformat() if task.last_updated else None,
-            'error_message': _error_message(error),
+            'error_message': _error_message(error) or _failure_log_message(value),
             'last_log_message': _last_log_message(value),
             'dag_run_id': value.get('dag_run_id') if isinstance(value, dict) else None,
         })
