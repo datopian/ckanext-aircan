@@ -125,6 +125,7 @@ def aircan_submit(context, data_dict):
                 "ckan_config": {
                     "api_key": ckan_api_key,
                     "site_url": config.get('ckan.site_url'),
+                    "site_id": config.get('ckan.site_id'),
                     'ckan_s3_access_key_id': config.get('ckanext.s3filestore.aws_access_key_id', ''),
                     'ckan_s3_secret_access_key': config.get('ckanext.s3filestore.aws_secret_access_key', ''),
                     'ckan_s3_bucket_name': config.get('ckanext.s3filestore.aws_bucket_name', ''),
